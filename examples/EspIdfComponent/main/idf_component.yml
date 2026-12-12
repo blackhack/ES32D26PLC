@@ -1,0 +1,6 @@
+dependencies:
+  # This example uses the copy of the library it comes with.
+  # If you copy this project to another folder, replace the path line with:
+  #   git: https://github.com/blackhack/ES32D26PLC.git
+  ES32D26PLC:
+    path: ../../..

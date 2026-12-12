@@ -1,0 +1,73 @@
+# Compiles the examples on every supported setup. It doesn't test them on a real board.
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  arduino:
+    name: Arduino ${{ matrix.core }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ["2.0.17", "3.3.13", "4.0.0"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pyserial # Needed by the 2.x boards
+      - uses: arduino/compile-sketches@v1
+        with:
+          fqbn: esp32:esp32:esp32
+          platforms: |
+            - name: esp32:esp32
+              source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+              version: ${{ matrix.core }}
+          sketch-paths: |
+            - examples
+
+  platformio:
+    name: PlatformIO ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: espressif32
+            platform: espressif32@6.13.0
+          - name: pioarduino
+            platform: https://github.com/pioarduino/platform-espressif32/releases/download/stable/platform-espressif32.zip
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - name: Compile the examples
+        run: |
+          for sketch in examples/*/*.ino; do
+            echo "::group::$sketch"
+            pio ci "$sketch" --lib . --board esp32dev --project-option="platform=${{ matrix.platform }}" --project-option="framework=arduino"
+            echo "::endgroup::"
+          done
+
+  esp-idf:
+    name: ESP-IDF ${{ matrix.idf }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: ["v5.5.2", "v6.1"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: ${{ matrix.idf }}
+          target: esp32
+          path: examples/EspIdfComponent

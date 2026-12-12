@@ -3,6 +3,10 @@
 
 #include <Arduino.h>
 
+#if !defined(CONFIG_IDF_TARGET_ESP32)
+#error "ES32D26PLC: the ES32D26 board only works with the original ESP32. Select an ESP32 board, not an S2, S3, C3 or other model."
+#endif
+
 struct AnalogOutputType; // Internal, see ES32D26PLC.cpp
 
 /* RELAY OUTPUTS SHIFT REGISTER PINS*/

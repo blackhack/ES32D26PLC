@@ -11,6 +11,53 @@ An easy-to-use Arduino library for controlling the **ES32D26 PLC board**. This l
 
 ---
 
+## Installation
+
+The library works on the original **ESP32** only, because the board takes a 38-pin ESP32 module. It doesn't compile for the S2, S3, C3 and other models.
+
+### Arduino IDE
+1. Install the **esp32** boards by Espressif from the Boards Manager.
+2. Open the Library Manager, search for **ES32D26PLC** and install it.
+3. Select the **ESP32 Dev Module** board.
+4. Open an example from **File > Examples > ES32D26PLC**.
+
+### PlatformIO
+Add the library to your `platformio.ini`:
+
+```ini
+[env:esp32dev]
+platform = espressif32
+board = esp32dev
+framework = arduino
+monitor_speed = 115200
+lib_deps = https://github.com/blackhack/ES32D26PLC.git
+```
+
+### ESP-IDF (Arduino as a component)
+1. Copy the [EspIdfComponent](examples/EspIdfComponent) example to a new folder. It already has the configuration that Arduino needs.
+2. In `main/idf_component.yml`, replace the `path` line with the address of the library. ESP-IDF downloads it automatically, and Arduino too:
+
+```yaml
+dependencies:
+  ES32D26PLC:
+    git: https://github.com/blackhack/ES32D26PLC.git
+```
+
+3. Write your code in `main/main.cpp`, with `setup()` and `loop()` like in Arduino.
+4. Run `idf.py set-target esp32`, and then `idf.py build`.
+
+> **Windows:** Use a short folder, like `C:\projects\plc`. In a long one the build fails with "No such file or directory" or "command line too long", because of the limits that Windows has.
+
+### Supported versions
+
+| Setup | Versions |
+| :--- | :--- |
+| Arduino IDE | esp32 boards 2.0.17, 3.x and 4.x |
+| PlatformIO | `espressif32` 6.x, and [pioarduino](https://github.com/pioarduino/platform-espressif32) for the newer Arduino versions |
+| ESP-IDF | 5.5 and 6.1, with Arduino 3.x or 4.x |
+
+---
+
 ## API Reference
 
 ### Initialization
@@ -131,6 +178,7 @@ Returns a string representation of a byte including leading zeros. This is helpf
 | `CalibrateViFactors` | Calibrate a voltage input with one known voltage (simple) |
 | `CalibrateViTwoPoint` | Calibrate a voltage input with two known voltages (best) |
 | `ClearViCalibration` | Delete the voltage calibration |
+| `EspIdfComponent` | Complete project for ESP-IDF |
 
 ---
 
