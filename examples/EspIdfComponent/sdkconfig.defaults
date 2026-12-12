@@ -1,0 +1,15 @@
+CONFIG_IDF_TARGET="esp32"
+
+# Run setup() and loop() like in Arduino
+CONFIG_AUTOSTART_ARDUINO=y
+
+# Required by Arduino
+CONFIG_FREERTOS_HZ=1000
+
+# Arduino needs more space than the default 1 MB
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# Required by Arduino on ESP-IDF 6, ignored by older versions
+CONFIG_LIBC_NEWLIB=y
+CONFIG_COMPILER_DISABLE_DEFAULT_ERRORS=y
