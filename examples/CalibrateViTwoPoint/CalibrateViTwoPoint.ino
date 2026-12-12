@@ -1,30 +1,27 @@
 #include "ES32D26PLC.h"
 
-// Measure your references with a multimeter and write the real values here.
-// The 3.3V and 5V outputs of the board work, but a higher second voltage (up to 10V) is more accurate.
-const double REF_LOW = 3.3;
-const double REF_HIGH = 5.0;
+// Best calibration of input Vi1, with two known voltages.
+// The calibration is saved, so you only need to do it once. Then upload VoltageRead.
+//
+// 1. Measure both voltages with a multimeter and write the values here.
+//    The 3.3V and 5V outputs of the board work. If you have up to 10V, use it as the high one.
+const double LOW_VOLTAGE = 3.30;
+const double HIGH_VOLTAGE = 5.00;
 
 void setup()
 {
   Serial.begin(115200);
+  ES32D26.begin();
 
-  ES32D26.begin(); // Loads the saved calibration
+  // 2. Open the Serial Monitor. It asks for each voltage: connect it to Vi1 and press Enter.
+  ES32D26.CalibrateVoltageInputTwoPoint(LOW_VOLTAGE, HIGH_VOLTAGE, 1); // Low, high, channel
 }
 
 void loop()
 {
-  // Send a channel number (1-4) to calibrate it
-  if (Serial.available())
-  {
-    int channel = Serial.read() - '0';
-    if (channel >= 1 && channel <= 4)
-      ES32D26.CalibrateVoltageInputTwoPoint(REF_LOW, REF_HIGH, channel);
-  }
+  Serial.print("Vi1: ");
+  Serial.print(ES32D26.readVoltage(1));
+  Serial.println(" V");
 
-  Serial.println("### Voltage Readings (send 1-4 to calibrate a channel) ###");
-  for (int i = 1; i <= 4; i++)
-    Serial.printf("Vi channel %d: %.2f V\n", i, ES32D26.readVoltage(i));
-
-  delay(2000);
+  delay(1000);
 }

@@ -5,6 +5,7 @@ An easy-to-use Arduino library for controlling the **ES32D26 PLC board**. This l
 ## Features
 * **Relay Control:** Manage 8 outputs via the 74HC595 shift register.
 * **Digital Inputs:** Read 8 inputs via the 74HC165 shift register.
+* **Voltage Inputs:** Read 4 voltage inputs (0-10 V), with calibration saved to flash.
 * **Logic Inversion:** Easily switch between Active-High and Active-Low input logic.
 
 ---
@@ -87,6 +88,21 @@ Returns a string representation of a byte including leading zeros. This is helpf
 
 ---
 
+## Examples
+
+| Example | What it shows |
+| :--- | :--- |
+| `RelayDigitalWrite` | Turn relays on and off one by one |
+| `RelayByteWrite` | Set all the relays at once |
+| `RelayRead` | Check which relays are on |
+| `InputRead` | Read the digital inputs |
+| `VoltageRead` | Read a voltage input |
+| `CalibrateViFactors` | Calibrate a voltage input with one known voltage (simple) |
+| `CalibrateViTwoPoint` | Calibrate a voltage input with two known voltages (best) |
+| `ClearViCalibration` | Delete the voltage calibration |
+
+---
+
 ## Basic Example
 
 ```cpp
@@ -114,3 +130,4 @@ void setup()
 void loop() 
 {
 }
+```

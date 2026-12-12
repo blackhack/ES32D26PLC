@@ -1,25 +1,26 @@
 #include "ES32D26PLC.h"
 
+// Simple calibration of input Vi1, with one known voltage.
+// The calibration is saved, so you only need to do it once. Then upload VoltageRead.
+//
+// 1. Connect a known voltage to Vi1, for example the 3.3V output of the board.
+// 2. Measure it with a multimeter and write the value here.
+const double REFERENCE = 3.30;
+
 void setup()
 {
   Serial.begin(115200);
-
   ES32D26.begin();
 
-  for (int i = 1; i <= 4; i++)
-    ES32D26.CalibrateVoltageInputFactor(3.3, i); // Calibrate all input factors with 3.3V reference
-    // Is easy to just use the 3.3V output and input it to each channel one by one
-    // or you can use an external calibrated voltage source.
+  // 3. Open the Serial Monitor and press Enter (any key works) when it asks.
+  ES32D26.CalibrateVoltageInputFactor(REFERENCE, 1); // Voltage, channel
 }
 
 void loop()
 {
-  Serial.println("### Voltage Readings ###");
-  for (int i = 1; i <= 4; i++)
-  {
-    double voltage = ES32D26.readVoltage(i);
-    Serial.printf("Vi channel %u: %.2f V\n", i, voltage);
-  }
+  Serial.print("Vi1: ");
+  Serial.print(ES32D26.readVoltage(1));
+  Serial.println(" V");
 
-  delay(5000);
+  delay(1000);
 }

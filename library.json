@@ -28,6 +28,11 @@
       "files": ["CalibrateViTwoPoint.ino"]
     },
     {
+      "name": "ClearViCalibration",
+      "folder": "ClearViCalibration",
+      "files": ["ClearViCalibration.ino"]
+    },
+    {
       "name": "InputRead",
       "folder": "InputRead",
       "files": ["InputRead.ino"]
@@ -46,6 +51,11 @@
       "name": "RelayRead",
       "folder": "RelayRead",
       "files": ["RelayRead.ino"]
+    },
+    {
+      "name": "VoltageRead",
+      "folder": "VoltageRead",
+      "files": ["VoltageRead.ino"]
     }
   ]
 }
