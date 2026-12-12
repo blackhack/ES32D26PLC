@@ -8,11 +8,18 @@
 static constexpr double MIN_CALIBRATION_RAW_VOLTAGE = 0.25;
 static constexpr double MIN_VOLTAGE_FACTOR = 2.5;
 static constexpr double MAX_VOLTAGE_FACTOR = 10.0;
+static constexpr double MIN_CALIBRATION_RAW_SPAN = 0.25; // Two-point only. Closer points turn ADC noise into a big error.
+static constexpr double MAX_VOLTAGE_OFFSET = 2.0;
 
 // Also false for NAN and infinity
 static bool isValidVoltageFactor(double factor)
 {
     return factor >= MIN_VOLTAGE_FACTOR && factor <= MAX_VOLTAGE_FACTOR;
+}
+
+static bool isValidVoltageOffset(double offset)
+{
+    return offset >= -MAX_VOLTAGE_OFFSET && offset <= MAX_VOLTAGE_OFFSET;
 }
 
 static bool isWifiStarted()
@@ -162,20 +169,17 @@ double ES32D26PLC::readVoltage(uint8_t channel) const
     if (channel < 1 || channel > 4)
         return NAN;
 
-    return rawVoltageRead(channel) * _voltage_input_factors[channel - 1];
+    return rawVoltageRead(channel) * _voltage_input_factors[channel - 1] + _voltage_input_offsets[channel - 1];
 }
 
-void ES32D26PLC::CalibrateVoltageInputFactor(double ref_voltage, uint8_t channel)
+double ES32D26PLC::promptRawVoltage(double ref_voltage, uint8_t channel) const
 {
-    if (channel < 1 || channel > 4)
-        return;
-
     discardSerialInput(); // Old input must not count as pressing Enter
 
     Serial.printf("Prepare channel %u with reference voltage: %.2f V\n", channel, ref_voltage);
-    Serial.println("Press Enter when ready to start calibration...");
+    Serial.println("Press Enter when ready...");
 
-    // Wait for Enter or any key start the calibration
+    // Wait for Enter or any key
     while (!Serial.available())
         delay(10);
     discardSerialInput();
@@ -184,29 +188,71 @@ void ES32D26PLC::CalibrateVoltageInputFactor(double ref_voltage, uint8_t channel
     double sum = 0;
     for (int i = 0; i < 50; i++)
         sum += rawVoltageRead(channel);
-        
-    double rawVoltage = sum / 50;
-    double factor = ref_voltage / rawVoltage;
+
+    return sum / 50;
+}
+
+void ES32D26PLC::CalibrateVoltageInputFactor(double ref_voltage, uint8_t channel)
+{
+    if (channel < 1 || channel > 4)
+        return;
+
+    double raw = promptRawVoltage(ref_voltage, channel);
+    double factor = ref_voltage / raw;
 
     // Written so that a NAN reading is rejected too
-    if (!(rawVoltage >= MIN_CALIBRATION_RAW_VOLTAGE) || !isValidVoltageFactor(factor))
+    if (!(raw >= MIN_CALIBRATION_RAW_VOLTAGE) || !isValidVoltageFactor(factor))
     {
-        Serial.printf("Calibration failed, factor not changed. Raw voltage: %.2f V, calculated factor: %.2f\n", rawVoltage, factor);
+        Serial.printf("Calibration failed, nothing changed. Raw voltage: %.2f V, calculated factor: %.2f\n", raw, factor);
         Serial.println("Check the wiring and the reference voltage (2 V or more). Channels 1 and 3 need Wi-Fi off.");
         return;
     }
 
     _voltage_input_factors[channel - 1] = factor;
+    _voltage_input_offsets[channel - 1] = 0.0; // One point can't tell the offset
     SaveInputFactors();
 
-    Serial.printf("Raw voltage: %.2f V, Calibration factor: %.2f, New voltage: %.2f V\n", rawVoltage, factor, rawVoltage * factor);
+    Serial.printf("Raw voltage: %.2f V, Calibration factor: %.2f, New voltage: %.2f V\n", raw, factor, raw * factor);
     Serial.println("Factor saved.");
+}
+
+void ES32D26PLC::CalibrateVoltageInputTwoPoint(double ref_low, double ref_high, uint8_t channel)
+{
+    if (channel < 1 || channel > 4)
+        return;
+
+    double raw_low = promptRawVoltage(ref_low, channel);
+    double raw_high = promptRawVoltage(ref_high, channel);
+
+    // Line through both points: voltage = raw * factor + offset
+    double factor = (ref_high - ref_low) / (raw_high - raw_low);
+    double offset = ref_low - raw_low * factor;
+
+    // Written so that NAN readings are rejected too
+    if (!(raw_low >= MIN_CALIBRATION_RAW_VOLTAGE) || !(raw_high - raw_low >= MIN_CALIBRATION_RAW_SPAN) ||
+        !isValidVoltageFactor(factor) || !isValidVoltageOffset(offset))
+    {
+        Serial.printf("Calibration failed, nothing changed. Raw voltages: %.3f V and %.3f V, calculated factor: %.3f, offset: %.3f V\n",
+                      raw_low, raw_high, factor, offset);
+        Serial.println("Check the wiring and the reference voltages: the low one first, 2 V or more, and at least 1.5 V apart. Channels 1 and 3 need Wi-Fi off.");
+        return;
+    }
+
+    _voltage_input_factors[channel - 1] = factor;
+    _voltage_input_offsets[channel - 1] = offset;
+    SaveInputFactors();
+
+    Serial.printf("Raw voltages: %.3f V and %.3f V, Calibration factor: %.3f, offset: %.3f V\n", raw_low, raw_high, factor, offset);
+    Serial.println("Calibration saved.");
 }
 
 void ES32D26PLC::ClearFactors()
 {
     for (int i = 0; i < 4; i++)
+    {
         _voltage_input_factors[i] = 5.0;
+        _voltage_input_offsets[i] = 0.0;
+    }
     SaveInputFactors();
 }
 
@@ -218,7 +264,12 @@ void ES32D26PLC::LoadInputFactors()
     for (int i = 1; i <= 4; i++)
     {
         double factor = preferences.getDouble((String("vi_factors_") + i).c_str(), 5.0);
-        _voltage_input_factors[i-1] = isValidVoltageFactor(factor) ? factor : 5.0; // Ignore bad stored values
+        double offset = preferences.getDouble((String("vi_offsets_") + i).c_str(), 0.0); // Not stored by older versions
+
+        // Ignore bad stored values. The two belong together, so both go back to default.
+        bool valid = isValidVoltageFactor(factor) && isValidVoltageOffset(offset);
+        _voltage_input_factors[i-1] = valid ? factor : 5.0;
+        _voltage_input_offsets[i-1] = valid ? offset : 0.0;
     }
     
     preferences.end();
@@ -230,7 +281,10 @@ void ES32D26PLC::SaveInputFactors()
     preferences.begin("ES32D26PLC", false);
 
     for (int i = 1; i <= 4; i++)
+    {
         preferences.putDouble((String("vi_factors_") + i).c_str(), _voltage_input_factors[i-1]);
+        preferences.putDouble((String("vi_offsets_") + i).c_str(), _voltage_input_offsets[i-1]);
+    }
     
     preferences.end();
 }

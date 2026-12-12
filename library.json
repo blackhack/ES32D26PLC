@@ -23,6 +23,11 @@
       "files": ["CalibrateViFactors.ino"]
     },
     {
+      "name": "CalibrateViTwoPoint",
+      "folder": "CalibrateViTwoPoint",
+      "files": ["CalibrateViTwoPoint.ino"]
+    },
+    {
       "name": "InputRead",
       "folder": "InputRead",
       "files": ["InputRead.ino"]

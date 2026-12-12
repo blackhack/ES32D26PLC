@@ -46,20 +46,23 @@ public:
     /* Analog Inputs Control */
     // Returns NAN if the channel can't be read: invalid channel, or channels 1 and 3 while Wi-Fi is running (they are on ADC2).
     double readVoltage(uint8_t channel) const;
-    // Interactive, waits for input on Serial. Keeps the previous factor if the result is not believable.
+    // Interactive, they wait for input on Serial. Keep the previous calibration if the result is not believable.
     void CalibrateVoltageInputFactor(double ref_voltage, uint8_t channel);
-    void ClearFactors(); // Resets all voltage input factors to default (5.0)
+    void CalibrateVoltageInputTwoPoint(double ref_low, double ref_high, uint8_t channel); // Also corrects the offset, more accurate
+    void ClearFactors(); // Resets all voltage input factors to default (5.0) and offsets to 0
 
 private:
     void sendByteRelay() const;
 
     double rawVoltageRead(uint8_t channel) const;
+    double promptRawVoltage(double ref_voltage, uint8_t channel) const; // Asks for the reference on Serial, returns the averaged raw voltage
     void LoadInputFactors();
     void SaveInputFactors();
 
     uint8_t _relay_byte_state = 0x00;
     bool _invert_input_logic = false; // If true, HIGH will be read as LOW and vice versa, only for digitalRead and byteRead
     double _voltage_input_factors[4] = {5.0, 5.0, 5.0, 5.0}; // Default factors for voltage calibration
+    double _voltage_input_offsets[4] = {0.0, 0.0, 0.0, 0.0}; // In volts, voltage = raw * factor + offset
 
     /* Utilities functions not part of the main logic */
 public:

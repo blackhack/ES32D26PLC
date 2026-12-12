@@ -55,11 +55,20 @@ Returns the voltage at the input, or `NAN` if it can't be read. Check the result
 
 > **Wi-Fi:** Channels 1 and 3 are on the ESP32's ADC2, which can't be used while Wi-Fi is running, so they return `NAN`. Use channels 2 and 4 in Wi-Fi projects.
 
+#### `void CalibrateVoltageInputTwoPoint(double ref_low, double ref_high, uint8_t channel)`
+Calibrates a channel against two known voltages and saves the result to flash. This is the recommended method, because it corrects both the scale and the offset. It prompts on `Serial` for each voltage and waits for Enter.
+* **ref_low**: 2 V or more.
+* **ref_high**: At least 1.5 V above `ref_low`. The closer it is to the highest voltage you need to measure, the better.
+
+Measure both references with a multimeter and pass the real values. See the `CalibrateViTwoPoint` example.
+
 #### `void CalibrateVoltageInputFactor(double ref_voltage, uint8_t channel)`
-Calibrates a channel against a known voltage and saves the result to flash. It prompts on `Serial` and waits for Enter. Use a reference of 2 V or more; 5–10 V gives the best accuracy. If the result is not believable, the previous factor is kept.
+Same, but with a single reference voltage of 2 V or more. It only corrects the scale, so the error grows as you move away from the reference voltage.
+
+Both methods keep the previous calibration if the result is not believable.
 
 #### `void ClearFactors()`
-Resets all channels to the default factor (5.0).
+Resets all channels to the default calibration (factor 5.0, offset 0).
 
 ---
 
