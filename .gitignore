@@ -27,8 +27,15 @@ __pycache__/
 .pio/test/
 platformio.ini
 
+# ESP-IDF build artifacts
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock
+
 # Development-only files
 main.cpp
+!examples/EspIdfComponent/main/main.cpp
 
 # OS-specific junk
 .DS_Store

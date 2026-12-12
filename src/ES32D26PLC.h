@@ -3,6 +3,10 @@
 
 #include <Arduino.h>
 
+#if !defined(CONFIG_IDF_TARGET_ESP32)
+#error "ES32D26PLC: the ES32D26 board only works with the original ESP32. Select an ESP32 board, not an S2, S3, C3 or other model."
+#endif
+
 /* RELAY OUTPUTS SHIFT REGISTER PINS*/
 constexpr uint8_t PIN_SER_74HC595 = 12;
 constexpr uint8_t PIN_OE_74HC595 = 13;
