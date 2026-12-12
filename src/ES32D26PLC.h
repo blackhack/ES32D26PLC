@@ -23,9 +23,22 @@ const int voltageInputChannels[4] =
         32  // Channel 4
 };
 
+const int currentInputChannels[4] =
+    {
+        34, // Channel 1
+        39, // Channel 2
+        35, // Channel 3
+        36  // Channel 4
+};
+
+struct AnalogInputType; // Internal, see ES32D26PLC.cpp
+
 class ES32D26PLC
 {
 public:
+    static constexpr double DEFAULT_VOLTAGE_FACTOR = 5.0;
+    static constexpr double DEFAULT_CURRENT_FACTOR = 1000.0 / 91.0; // mA per volt, the inputs have a 91 ohm shunt resistor
+
     ES32D26PLC();
 
     void begin(bool invert_input_logic = false);
@@ -51,18 +64,45 @@ public:
     void CalibrateVoltageInputTwoPoint(double ref_low, double ref_high, uint8_t channel); // Also corrects the offset, more accurate
     void ClearFactors(); // Resets all voltage input factors to default (5.0) and offsets to 0
 
+    /* Current inputs, 0/4-20 mA. All of them work with Wi-Fi on. */
+    double readCurrent(uint8_t channel) const; // In mA. Returns NAN if the channel is invalid.
+    // Reads a 4-20 mA sensor in its own units, e.g. readCurrentLoop(1, 0, 10) for a 0-10 bar sensor.
+    // Returns NAN if the wire is broken or the sensor reports a fault (below 3.6 mA or above 21 mA).
+    double readCurrentLoop(uint8_t channel, double value_at_4mA, double value_at_20mA) const;
+    double rawCurrentRead(uint8_t channel) const; // Voltage at the ESP32 pin, without calibration. Useful to check the wiring.
+    // Interactive, same as the voltage ones
+    void CalibrateCurrentInputFactor(double ref_mA, uint8_t channel);
+    void CalibrateCurrentInputTwoPoint(double ref_low_mA, double ref_high_mA, uint8_t channel); // Also corrects the offset, more accurate
+    void ClearCurrentFactors(); // Resets all current input calibrations to default
+
 private:
     void sendByteRelay() const;
 
-    double rawVoltageRead(uint8_t channel) const;
-    double promptRawVoltage(double ref_voltage, uint8_t channel) const; // Asks for the reference on Serial, returns the averaged raw voltage
-    void LoadInputFactors();
-    void SaveInputFactors();
+    /* Shared by the voltage and current inputs */
+    struct AnalogCalibration
+    {
+        double factor;
+        double offset;
+    };
+
+    static double readRawVoltage(const AnalogInputType &type, uint8_t channel, int samples, uint32_t sample_delay_ms = 0);
+    static double readAnalogInput(const AnalogInputType &type, const AnalogCalibration *calibration, uint8_t channel);
+    static double promptRawVoltage(const AnalogInputType &type, double reference, uint8_t channel); // Asks for the reference on Serial
+    static void calibrateOnePoint(const AnalogInputType &type, AnalogCalibration *calibration, double reference, uint8_t channel);
+    static void calibrateTwoPoint(const AnalogInputType &type, AnalogCalibration *calibration, double ref_low, double ref_high, uint8_t channel);
+    static void finishCalibration(const AnalogInputType &type, AnalogCalibration *calibration, uint8_t channel, AnalogCalibration result, bool valid);
+    static void clearCalibration(const AnalogInputType &type, AnalogCalibration *calibration);
+    static void loadCalibration(const AnalogInputType &type, AnalogCalibration *calibration);
+    static void saveCalibration(const AnalogInputType &type, const AnalogCalibration *calibration);
 
     uint8_t _relay_byte_state = 0x00;
     bool _invert_input_logic = false; // If true, HIGH will be read as LOW and vice versa, only for digitalRead and byteRead
-    double _voltage_input_factors[4] = {5.0, 5.0, 5.0, 5.0}; // Default factors for voltage calibration
-    double _voltage_input_offsets[4] = {0.0, 0.0, 0.0, 0.0}; // In volts, voltage = raw * factor + offset
+
+    // value = raw voltage at the pin * factor + offset
+    AnalogCalibration _voltage_calibration[4] = {
+        {DEFAULT_VOLTAGE_FACTOR, 0.0}, {DEFAULT_VOLTAGE_FACTOR, 0.0}, {DEFAULT_VOLTAGE_FACTOR, 0.0}, {DEFAULT_VOLTAGE_FACTOR, 0.0}};
+    AnalogCalibration _current_calibration[4] = {
+        {DEFAULT_CURRENT_FACTOR, 0.0}, {DEFAULT_CURRENT_FACTOR, 0.0}, {DEFAULT_CURRENT_FACTOR, 0.0}, {DEFAULT_CURRENT_FACTOR, 0.0}};
 
     /* Utilities functions not part of the main logic */
 public:

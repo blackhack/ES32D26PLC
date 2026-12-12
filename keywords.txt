@@ -23,6 +23,12 @@ readVoltage	KEYWORD2
 CalibrateVoltageInputFactor	KEYWORD2
 CalibrateVoltageInputTwoPoint	KEYWORD2
 ClearFactors	KEYWORD2
+readCurrent	KEYWORD2
+readCurrentLoop	KEYWORD2
+rawCurrentRead	KEYWORD2
+CalibrateCurrentInputFactor	KEYWORD2
+CalibrateCurrentInputTwoPoint	KEYWORD2
+ClearCurrentFactors	KEYWORD2
 reverseByte	KEYWORD2
 byteToStr	KEYWORD2
 

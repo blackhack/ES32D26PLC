@@ -6,6 +6,7 @@ An easy-to-use Arduino library for controlling the **ES32D26 PLC board**. This l
 * **Relay Control:** Manage 8 outputs via the 74HC595 shift register.
 * **Digital Inputs:** Read 8 inputs via the 74HC165 shift register.
 * **Voltage Inputs:** Read 4 voltage inputs (0-10 V), with calibration saved to flash.
+* **Current Inputs:** Read 4 current inputs (0/4-20 mA), with calibration saved to flash.
 * **Logic Inversion:** Easily switch between Active-High and Active-Low input logic.
 
 ---
@@ -73,6 +74,36 @@ Resets all channels to the default calibration (factor 5.0, offset 0).
 
 ---
 
+### Current Inputs (Channels 1–4)
+
+These inputs work with Wi-Fi on.
+
+> **Never connect a voltage source directly to a current input.** The input is only a small resistor (about 91 Ω) to ground, so even 5 V would push about 55 mA through it and put too much voltage on the ESP32 pin. Always have something in series that limits the current to 20 mA.
+
+#### `double readCurrent(uint8_t channel)`
+Returns the current in mA, or `NAN` if the channel is invalid. The ESP32 can't measure very low voltages, so currents below about 1.5 mA are not reliable, and a disconnected input doesn't read 0.
+
+#### `double readCurrentLoop(uint8_t channel, double value_at_4mA, double value_at_20mA)`
+Reads a 4-20 mA sensor directly in its own units. Returns `NAN` if the wire is broken or the sensor reports a fault (below 3.6 mA or above 21 mA).
+
+```cpp
+double pressure = ES32D26.readCurrentLoop(1, 0, 10); // 0-10 bar sensor on channel 1
+if (isnan(pressure))
+  Serial.println("Sensor disconnected or faulty");
+```
+
+#### `double rawCurrentRead(uint8_t channel)`
+Returns the voltage at the ESP32 pin, without calibration. With the 91 Ω resistor, 20 mA gives about 1.82 V.
+
+#### `void CalibrateCurrentInputTwoPoint(double ref_low_mA, double ref_high_mA, uint8_t channel)`
+#### `void CalibrateCurrentInputFactor(double ref_mA, uint8_t channel)`
+Same as the voltage ones, but with known currents. Use 4 mA or more, and at least 4 mA between the two points. The `CalibrateIiTwoPoint` example explains how to do it with two resistors and a multimeter, without a current source.
+
+#### `void ClearCurrentFactors()`
+Resets all channels to the default calibration, which is based on the 91 Ω resistor.
+
+---
+
 ### Utility Functions
 
 #### `uint8_t reverseByte(uint8_t b)`
@@ -100,6 +131,11 @@ Returns a string representation of a byte including leading zeros. This is helpf
 | `CalibrateViFactors` | Calibrate a voltage input with one known voltage (simple) |
 | `CalibrateViTwoPoint` | Calibrate a voltage input with two known voltages (best) |
 | `ClearViCalibration` | Delete the voltage calibration |
+| `CurrentRead` | Read a current input |
+| `CurrentLoopSensor` | Read a 4-20 mA sensor in its own units |
+| `CalibrateIiFactors` | Calibrate a current input with one known current (simple) |
+| `CalibrateIiTwoPoint` | Calibrate a current input with two known currents (best) |
+| `ClearIiCalibration` | Delete the current calibration |
 
 ---
 

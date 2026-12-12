@@ -18,6 +18,16 @@
   "license": "MIT",
   "examples": [
     {
+      "name": "CalibrateIiFactors",
+      "folder": "CalibrateIiFactors",
+      "files": ["CalibrateIiFactors.ino"]
+    },
+    {
+      "name": "CalibrateIiTwoPoint",
+      "folder": "CalibrateIiTwoPoint",
+      "files": ["CalibrateIiTwoPoint.ino"]
+    },
+    {
       "name": "CalibrateViFactors",
       "folder": "CalibrateViFactors",
       "files": ["CalibrateViFactors.ino"]
@@ -28,9 +38,24 @@
       "files": ["CalibrateViTwoPoint.ino"]
     },
     {
+      "name": "ClearIiCalibration",
+      "folder": "ClearIiCalibration",
+      "files": ["ClearIiCalibration.ino"]
+    },
+    {
       "name": "ClearViCalibration",
       "folder": "ClearViCalibration",
       "files": ["ClearViCalibration.ino"]
+    },
+    {
+      "name": "CurrentLoopSensor",
+      "folder": "CurrentLoopSensor",
+      "files": ["CurrentLoopSensor.ino"]
+    },
+    {
+      "name": "CurrentRead",
+      "folder": "CurrentRead",
+      "files": ["CurrentRead.ino"]
     },
     {
       "name": "InputRead",
