@@ -1,5 +1,32 @@
 #include "ES32D26PLC.h"
 #include <Preferences.h>
+#include <driver/gpio.h>
+#include <esp_wifi.h>
+
+// Limits for a believable calibration. The default factor is 5.0.
+// A disconnected input still reads around 0.14 V at the ADC, so the raw minimum has to be above that.
+static constexpr double MIN_CALIBRATION_RAW_VOLTAGE = 0.25;
+static constexpr double MIN_VOLTAGE_FACTOR = 2.5;
+static constexpr double MAX_VOLTAGE_FACTOR = 10.0;
+
+// Also false for NAN and infinity
+static bool isValidVoltageFactor(double factor)
+{
+    return factor >= MIN_VOLTAGE_FACTOR && factor <= MAX_VOLTAGE_FACTOR;
+}
+
+static bool isWifiStarted()
+{
+    int8_t power;
+    return esp_wifi_get_max_tx_power(&power) == ESP_OK; // Fails if Wi-Fi is not initialized or not started
+}
+
+static void discardSerialInput()
+{
+    delay(50); // Let the rest of the line arrive, e.g. the LF of a CRLF
+    while (Serial.available())
+        Serial.read();
+}
 
 ES32D26PLC::ES32D26PLC()
 {
@@ -9,8 +36,12 @@ void ES32D26PLC::begin(bool invert_input_logic)
 {
     _invert_input_logic = invert_input_logic;
     
-    pinMode(PIN_SER_74HC595, OUTPUT);
+    // Keep the relay outputs disabled (OE is active LOW) until the shift register is cleared.
+    // The level is set before pinMode so the pin never drives LOW in between.
+    gpio_set_level((gpio_num_t)PIN_OE_74HC595, HIGH);
     pinMode(PIN_OE_74HC595, OUTPUT);
+
+    pinMode(PIN_SER_74HC595, OUTPUT);
     pinMode(PIN_RCLK_74HC595, OUTPUT);
     pinMode(PIN_SRCLK_74HC595, OUTPUT);
 
@@ -19,7 +50,7 @@ void ES32D26PLC::begin(bool invert_input_logic)
     pinMode(PIN_SH_74HC165, OUTPUT);
 
     clearAll(); // Initialize the relay state to all LOW
-    digitalWrite(PIN_OE_74HC595, LOW); // Enable the output of the relays shift register
+    ::digitalWrite(PIN_OE_74HC595, LOW); // Enable the output of the relays shift register
 
     LoadInputFactors(); // Load voltage input calibration factors from storage
 }
@@ -114,7 +145,13 @@ uint8_t ES32D26PLC::byteRead() const
 double ES32D26PLC::rawVoltageRead(uint8_t channel) const
 {
     if (channel < 1 || channel > 4)
-        return 0;
+        return NAN;
+
+    // Channels 1 and 3 are on ADC2, which can't be read while Wi-Fi is running.
+    // A failed read would otherwise look like a real voltage.
+    const bool uses_adc2 = (channel == 1 || channel == 3);
+    if (uses_adc2 && isWifiStarted())
+        return NAN;
 
     double rawValue = analogReadMilliVolts(voltageInputChannels[channel - 1]);
     return rawValue/1000.0;
@@ -122,6 +159,9 @@ double ES32D26PLC::rawVoltageRead(uint8_t channel) const
 
 double ES32D26PLC::readVoltage(uint8_t channel) const
 {
+    if (channel < 1 || channel > 4)
+        return NAN;
+
     return rawVoltageRead(channel) * _voltage_input_factors[channel - 1];
 }
 
@@ -130,12 +170,15 @@ void ES32D26PLC::CalibrateVoltageInputFactor(double ref_voltage, uint8_t channel
     if (channel < 1 || channel > 4)
         return;
 
+    discardSerialInput(); // Old input must not count as pressing Enter
+
     Serial.printf("Prepare channel %u with reference voltage: %.2f V\n", channel, ref_voltage);
     Serial.println("Press Enter when ready to start calibration...");
 
     // Wait for Enter or any key start the calibration
-    while (!Serial.available());
-    while (Serial.available()) Serial.read();
+    while (!Serial.available())
+        delay(10);
+    discardSerialInput();
 
     // Average readings to get a stable voltage
     double sum = 0;
@@ -144,6 +187,15 @@ void ES32D26PLC::CalibrateVoltageInputFactor(double ref_voltage, uint8_t channel
         
     double rawVoltage = sum / 50;
     double factor = ref_voltage / rawVoltage;
+
+    // Written so that a NAN reading is rejected too
+    if (!(rawVoltage >= MIN_CALIBRATION_RAW_VOLTAGE) || !isValidVoltageFactor(factor))
+    {
+        Serial.printf("Calibration failed, factor not changed. Raw voltage: %.2f V, calculated factor: %.2f\n", rawVoltage, factor);
+        Serial.println("Check the wiring and the reference voltage (2 V or more). Channels 1 and 3 need Wi-Fi off.");
+        return;
+    }
+
     _voltage_input_factors[channel - 1] = factor;
     SaveInputFactors();
 
@@ -164,7 +216,10 @@ void ES32D26PLC::LoadInputFactors()
     preferences.begin("ES32D26PLC", true);
 
     for (int i = 1; i <= 4; i++)
-        _voltage_input_factors[i-1] = preferences.getDouble((String("vi_factors_") + i).c_str(), 5.0);
+    {
+        double factor = preferences.getDouble((String("vi_factors_") + i).c_str(), 5.0);
+        _voltage_input_factors[i-1] = isValidVoltageFactor(factor) ? factor : 5.0; // Ignore bad stored values
+    }
     
     preferences.end();
 }

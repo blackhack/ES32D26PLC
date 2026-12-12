@@ -48,6 +48,21 @@ Returns a byte representing the state of all 8 input channels.
 
 ---
 
+### Voltage Inputs (Channels 1–4)
+
+#### `double readVoltage(uint8_t channel)`
+Returns the voltage at the input, or `NAN` if it can't be read. Check the result with `isnan()`.
+
+> **Wi-Fi:** Channels 1 and 3 are on the ESP32's ADC2, which can't be used while Wi-Fi is running, so they return `NAN`. Use channels 2 and 4 in Wi-Fi projects.
+
+#### `void CalibrateVoltageInputFactor(double ref_voltage, uint8_t channel)`
+Calibrates a channel against a known voltage and saves the result to flash. It prompts on `Serial` and waits for Enter. Use a reference of 2 V or more; 5–10 V gives the best accuracy. If the result is not believable, the previous factor is kept.
+
+#### `void ClearFactors()`
+Resets all channels to the default factor (5.0).
+
+---
+
 ### Utility Functions
 
 #### `uint8_t reverseByte(uint8_t b)`

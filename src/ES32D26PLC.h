@@ -44,7 +44,9 @@ public:
     uint8_t byteRead() const;
 
     /* Analog Inputs Control */
+    // Returns NAN if the channel can't be read: invalid channel, or channels 1 and 3 while Wi-Fi is running (they are on ADC2).
     double readVoltage(uint8_t channel) const;
+    // Interactive, waits for input on Serial. Keeps the previous factor if the result is not believable.
     void CalibrateVoltageInputFactor(double ref_voltage, uint8_t channel);
     void ClearFactors(); // Resets all voltage input factors to default (5.0)
 
