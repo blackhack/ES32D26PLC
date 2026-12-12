@@ -4,6 +4,7 @@ An easy-to-use Arduino library for controlling the **ES32D26 PLC board**. This l
 
 ## Features
 * **Relay Control:** Manage 8 outputs via the 74HC595 shift register.
+* **Analog Outputs:** Control 2 outputs, 0-10 V or 0-20 mA, with calibration saved to flash.
 * **Digital Inputs:** Read 8 inputs via the 74HC165 shift register.
 * **Voltage Inputs:** Read 4 voltage inputs (0-10 V), with calibration saved to flash.
 * **Logic Inversion:** Easily switch between Active-High and Active-Low input logic.
@@ -35,6 +36,31 @@ Returns the current software-state of the specified relay.
 
 #### `uint8_t byteReadRelay()`
 Returns a single byte representing the state of all 8 relays.
+
+---
+
+### Analog Outputs (Channels 1–2)
+
+Each channel can work as a voltage output (Vo) or as a current output (Io), but not both at once. The SW1 switch of the board selects which one, and the code can't read it, so use the function that matches the switch.
+
+`begin()` sets both outputs to their minimum.
+
+#### `void writeVoltage(uint8_t channel, double volts)`
+Sets the voltage of Vo1 or Vo2, from 0 to 10 V.
+
+#### `void writeCurrent(uint8_t channel, double mA)`
+Sets the current of Io1 or Io2, from 0 to 20 mA.
+
+In both functions, values out of range are limited and `NAN` is ignored.
+
+> **Precision:** The ESP32 has an 8-bit DAC, so the outputs move in steps of about 0.04 V or 0.08 mA. They may not reach the ends of the range. For example, the voltage usually goes from about 0.3 V to 9.8 V.
+
+#### `void CalibrateVoltageOutput(uint8_t channel)`
+#### `void CalibrateCurrentOutput(uint8_t channel)`
+Calibrates an output with a multimeter and saves the result to flash. It sets two different levels and asks on `Serial` for the value you measure in each one. **Disconnect your equipment first**, because the output changes by itself. If the result is not believable, the previous calibration is kept.
+
+#### `void ClearOutputCalibration()`
+Resets the calibration of all the voltage and current outputs to default.
 
 ---
 
@@ -95,6 +121,11 @@ Returns a string representation of a byte including leading zeros. This is helpf
 | `RelayDigitalWrite` | Turn relays on and off one by one |
 | `RelayByteWrite` | Set all the relays at once |
 | `RelayRead` | Check which relays are on |
+| `VoltageWrite` | Set a voltage output |
+| `CurrentWrite` | Set a current output |
+| `CalibrateVo` | Calibrate a voltage output with a multimeter |
+| `CalibrateIo` | Calibrate a current output with a multimeter |
+| `ClearOutputCalibration` | Delete the calibration of the analog outputs |
 | `InputRead` | Read the digital inputs |
 | `VoltageRead` | Read a voltage input |
 | `CalibrateViFactors` | Calibrate a voltage input with one known voltage (simple) |

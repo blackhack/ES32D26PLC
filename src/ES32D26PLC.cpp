@@ -35,6 +35,30 @@ static void discardSerialInput()
         Serial.read();
 }
 
+// The voltage and current outputs use the same pins and work the same way: output = DAC level (0-255) * factor + offset.
+// This is what differs between them. The limits are used to reject calibrations that are not believable.
+struct AnalogOutputType
+{
+    const char *name;
+    const char *unit;
+    const char *factor_key; // Storage keys, the channel number is appended
+    const char *offset_key;
+    double max_value;
+    double default_factor;
+    double default_offset;
+    double min_factor;
+    double max_factor;
+    double max_offset;
+};
+
+static const AnalogOutputType VOLTAGE_OUTPUT = {
+    "Vo", "V", "vo_factors_", "vo_offsets_", 10.0,
+    ES32D26PLC::DEFAULT_VO_FACTOR, ES32D26PLC::DEFAULT_VO_OFFSET, 0.025, 0.055, 1.5};
+
+static const AnalogOutputType CURRENT_OUTPUT = {
+    "Io", "mA", "io_factors_", "io_offsets_", 20.0,
+    ES32D26PLC::DEFAULT_IO_FACTOR, ES32D26PLC::DEFAULT_IO_OFFSET, 0.05, 0.11, 3.0};
+
 ES32D26PLC::ES32D26PLC()
 {
 }
@@ -55,6 +79,12 @@ void ES32D26PLC::begin(bool invert_input_logic)
     pinMode(PIN_QH_74HC165, INPUT);
     pinMode(PIN_CLK_74HC165, OUTPUT);
     pinMode(PIN_SH_74HC165, OUTPUT);
+
+    for (int pin : analogOutputPins)
+        dacWrite(pin, 0); // Start with the analog outputs at their minimum
+
+    loadOutputCalibration(VOLTAGE_OUTPUT, _vo_calibration);
+    loadOutputCalibration(CURRENT_OUTPUT, _io_calibration);
 
     clearAll(); // Initialize the relay state to all LOW
     ::digitalWrite(PIN_OE_74HC595, LOW); // Enable the output of the relays shift register
@@ -111,6 +141,170 @@ uint8_t ES32D26PLC::digitalReadRelay(uint8_t channel) const
 uint8_t ES32D26PLC::byteReadRelay() const
 {
     return _relay_byte_state;
+}
+
+/* Analog Outputs Control */
+
+// Away from both ends, where the DAC is less linear
+static constexpr uint8_t CALIBRATION_LEVEL_LOW = 51;   // 20%
+static constexpr uint8_t CALIBRATION_LEVEL_HIGH = 204; // 80%
+
+static bool isValidOutputChannel(uint8_t channel)
+{
+    return channel == 1 || channel == 2;
+}
+
+// Also false for NAN and infinity
+static bool isValidOutputCalibration(const AnalogOutputType &type, double factor, double offset)
+{
+    return factor >= type.min_factor && factor <= type.max_factor &&
+           offset >= -type.max_offset && offset <= type.max_offset;
+}
+
+// Waits for a number typed on Serial. It ends with Enter, or after 3 seconds without typing for monitors that don't send the line ending.
+static double readSerialNumber()
+{
+    String text;
+    uint32_t last_char_time = 0;
+
+    while (true)
+    {
+        if (Serial.available())
+        {
+            char c = Serial.read();
+            if (c != '\n' && c != '\r')
+            {
+                text += c;
+                last_char_time = millis();
+            }
+            else if (text.length() > 0)
+                break;
+        }
+        else
+        {
+            if (text.length() > 0 && millis() - last_char_time > 3000)
+                break;
+            delay(10);
+        }
+    }
+
+    text.replace(',', '.'); // Accept a decimal comma
+    return text.toDouble(); // 0 if it's not a number
+}
+
+void ES32D26PLC::writeVoltage(uint8_t channel, double volts)
+{
+    writeAnalogOutput(VOLTAGE_OUTPUT, _vo_calibration, channel, volts);
+}
+
+void ES32D26PLC::writeCurrent(uint8_t channel, double mA)
+{
+    writeAnalogOutput(CURRENT_OUTPUT, _io_calibration, channel, mA);
+}
+
+void ES32D26PLC::CalibrateVoltageOutput(uint8_t channel)
+{
+    calibrateOutput(VOLTAGE_OUTPUT, _vo_calibration, channel);
+}
+
+void ES32D26PLC::CalibrateCurrentOutput(uint8_t channel)
+{
+    calibrateOutput(CURRENT_OUTPUT, _io_calibration, channel);
+}
+
+void ES32D26PLC::ClearOutputCalibration()
+{
+    for (int i = 0; i < 2; i++)
+    {
+        _vo_calibration[i] = {DEFAULT_VO_FACTOR, DEFAULT_VO_OFFSET};
+        _io_calibration[i] = {DEFAULT_IO_FACTOR, DEFAULT_IO_OFFSET};
+    }
+    saveOutputCalibration(VOLTAGE_OUTPUT, _vo_calibration);
+    saveOutputCalibration(CURRENT_OUTPUT, _io_calibration);
+}
+
+void ES32D26PLC::writeAnalogOutput(const AnalogOutputType &type, const OutputCalibration *calibration, uint8_t channel, double value)
+{
+    if (!isValidOutputChannel(channel) || isnan(value))
+        return;
+
+    value = constrain(value, 0.0, type.max_value);
+
+    const OutputCalibration &cal = calibration[channel - 1];
+    long level = lround((value - cal.offset) / cal.factor);
+    dacWrite(analogOutputPins[channel - 1], constrain(level, 0L, 255L));
+}
+
+double ES32D26PLC::promptMeasuredOutput(const AnalogOutputType &type, uint8_t channel, uint8_t level)
+{
+    dacWrite(analogOutputPins[channel - 1], level);
+    discardSerialInput(); // Old input must not count as an answer
+
+    Serial.printf("Measure %s%u with a multimeter, it should be around %.1f %s.\n",
+                  type.name, channel, level * type.default_factor + type.default_offset, type.unit);
+    Serial.printf("Type the value in %s and press Enter...\n", type.unit);
+
+    double measured = readSerialNumber();
+    Serial.printf("You typed: %.3f %s\n", measured, type.unit);
+    return measured;
+}
+
+void ES32D26PLC::calibrateOutput(const AnalogOutputType &type, OutputCalibration *calibration, uint8_t channel)
+{
+    if (!isValidOutputChannel(channel))
+        return;
+
+    double low = promptMeasuredOutput(type, channel, CALIBRATION_LEVEL_LOW);
+    double high = promptMeasuredOutput(type, channel, CALIBRATION_LEVEL_HIGH);
+    dacWrite(analogOutputPins[channel - 1], 0); // Don't leave the output on
+
+    // Line through both points
+    double factor = (high - low) / (CALIBRATION_LEVEL_HIGH - CALIBRATION_LEVEL_LOW);
+    double offset = low - CALIBRATION_LEVEL_LOW * factor;
+
+    if (!isValidOutputCalibration(type, factor, offset))
+    {
+        Serial.println("Calibration failed, nothing changed. Check the values, the wiring and the SW1 switch.");
+        return;
+    }
+
+    calibration[channel - 1] = {factor, offset};
+    saveOutputCalibration(type, calibration);
+    Serial.println("Calibration saved.");
+}
+
+void ES32D26PLC::loadOutputCalibration(const AnalogOutputType &type, OutputCalibration *calibration)
+{
+    Preferences preferences;
+    preferences.begin("ES32D26PLC", true);
+
+    for (int i = 1; i <= 2; i++)
+    {
+        double factor = preferences.getDouble((String(type.factor_key) + i).c_str(), type.default_factor);
+        double offset = preferences.getDouble((String(type.offset_key) + i).c_str(), type.default_offset);
+
+        // Ignore bad stored values. The two belong together, so both go back to default.
+        if (isValidOutputCalibration(type, factor, offset))
+            calibration[i - 1] = {factor, offset};
+        else
+            calibration[i - 1] = {type.default_factor, type.default_offset};
+    }
+
+    preferences.end();
+}
+
+void ES32D26PLC::saveOutputCalibration(const AnalogOutputType &type, const OutputCalibration *calibration)
+{
+    Preferences preferences;
+    preferences.begin("ES32D26PLC", false);
+
+    for (int i = 1; i <= 2; i++)
+    {
+        preferences.putDouble((String(type.factor_key) + i).c_str(), calibration[i - 1].factor);
+        preferences.putDouble((String(type.offset_key) + i).c_str(), calibration[i - 1].offset);
+    }
+
+    preferences.end();
 }
 
 /* Digital Inputs control */

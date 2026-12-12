@@ -17,6 +17,11 @@ byteWrite	KEYWORD2
 clearAll	KEYWORD2
 digitalReadRelay	KEYWORD2
 byteReadRelay	KEYWORD2
+writeVoltage	KEYWORD2
+writeCurrent	KEYWORD2
+CalibrateVoltageOutput	KEYWORD2
+CalibrateCurrentOutput	KEYWORD2
+ClearOutputCalibration	KEYWORD2
 digitalRead	KEYWORD2
 byteRead	KEYWORD2
 readVoltage	KEYWORD2

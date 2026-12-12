@@ -56,6 +56,31 @@
       "name": "VoltageRead",
       "folder": "VoltageRead",
       "files": ["VoltageRead.ino"]
+    },
+    {
+      "name": "VoltageWrite",
+      "folder": "VoltageWrite",
+      "files": ["VoltageWrite.ino"]
+    },
+    {
+      "name": "CurrentWrite",
+      "folder": "CurrentWrite",
+      "files": ["CurrentWrite.ino"]
+    },
+    {
+      "name": "CalibrateVo",
+      "folder": "CalibrateVo",
+      "files": ["CalibrateVo.ino"]
+    },
+    {
+      "name": "CalibrateIo",
+      "folder": "CalibrateIo",
+      "files": ["CalibrateIo.ino"]
+    },
+    {
+      "name": "ClearOutputCalibration",
+      "folder": "ClearOutputCalibration",
+      "files": ["ClearOutputCalibration.ino"]
     }
   ]
 }
